@@ -1,0 +1,125 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>{% block title %}Meter{% endblock %}</title>
+<style>
+  :root {
+    --navy: #0a2540;
+    --navy-2: #16305a;
+    --blurple: #635bff;
+    --blurple-dark: #4b42e0;
+    --blurple-light: #cec7ff;
+    --bg: #f6f9fc;
+    --border: #e3e8ee;
+    --text: #0a2540;
+    --text-muted: #697386;
+    --green: #0a7a2f;
+    --green-bg: #e3f8e8;
+    --red: #a30000;
+    --red-bg: #fde8e8;
+    --amber: #8a5a00;
+    --amber-bg: #fff4e0;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    color: var(--text);
+    background: var(--bg);
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: inherit; }
+
+  .topnav {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 32px; background: var(--navy);
+  }
+  .topnav .brand { display: flex; align-items: center; gap: 10px; }
+  .topnav .brand .logo {
+    width: 32px; height: 32px; border-radius: 8px;
+    background: var(--blurple); color: white;
+    display: flex; align-items: center; justify-content: center; font-size: 16px;
+  }
+  .topnav .brand span { color: white; font-weight: 600; font-size: 15px; }
+  .topnav nav a { color: rgba(255,255,255,0.75); font-size: 13px; text-decoration: none; }
+  .topnav nav a:hover { color: white; }
+
+  .container { max-width: 980px; margin: 0 auto; padding: 0 24px 80px; }
+
+  button {
+    font-family: inherit; border: none; cursor: pointer;
+    background: var(--blurple); color: white;
+    padding: 11px 18px; border-radius: 8px; font-size: 13.5px; font-weight: 600;
+    transition: background 0.15s ease, transform 0.1s ease;
+  }
+  button:hover { background: var(--blurple-dark); }
+  button:active { transform: scale(0.98); }
+  button.secondary { background: white; color: var(--text); border: 1px solid var(--border); }
+  button.secondary:hover { background: #f0f2f5; }
+  button:disabled { background: #c9cdd6 !important; cursor: not-allowed; transform: none; }
+
+  label { font-size: 12.5px; color: var(--text-muted); font-weight: 600; display: block; margin: 14px 0 5px; }
+  label:first-of-type { margin-top: 0; }
+  input[type="text"], input[type="number"], select {
+    width: 100%; padding: 10px 12px; border: 1px solid var(--border); border-radius: 8px; font-size: 14px;
+    font-family: inherit; background: white;
+  }
+  input:focus, select:focus { outline: 2px solid var(--blurple-light); border-color: var(--blurple); }
+
+  .card {
+    background: white; border: 1px solid var(--border); border-radius: 14px;
+    box-shadow: 0 1px 2px rgba(10,37,64,0.04);
+  }
+
+  .status-pill { font-size: 11px; font-weight: 600; padding: 3px 10px; border-radius: 12px; white-space: nowrap; }
+  .status-pill.real_stripe_test { background: var(--green-bg); color: var(--green); }
+  .status-pill.simulated { background: var(--amber-bg); color: var(--amber); }
+
+  #toast-stack { position: fixed; top: 20px; right: 20px; z-index: 200; display: flex; flex-direction: column; gap: 8px; }
+  .toast {
+    background: var(--navy); color: white; padding: 12px 16px; border-radius: 10px; font-size: 13.5px;
+    box-shadow: 0 8px 24px rgba(10,37,64,0.25); min-width: 240px;
+    animation: toast-in 0.25s ease-out;
+  }
+  .toast.success { border-left: 4px solid #34d399; }
+  .toast.error { border-left: 4px solid #f87171; }
+  @keyframes toast-in {
+    from { opacity: 0; transform: translateX(20px); }
+    to { opacity: 1; transform: translateX(0); }
+  }
+  @keyframes toast-out {
+    from { opacity: 1; }
+    to { opacity: 0; transform: translateX(20px); }
+  }
+</style>
+</head>
+<body>
+  <div id="toast-stack"></div>
+  <div class="topnav">
+    <a href="/" style="text-decoration:none;">
+      <div class="brand">
+        <div class="logo">📊</div>
+        <span>Meter</span>
+      </div>
+    </a>
+    {% block nav %}{% endblock %}
+  </div>
+  {% block content %}{% endblock %}
+
+<script>
+function showToast(message, kind) {
+  const stack = document.getElementById('toast-stack');
+  const el = document.createElement('div');
+  el.className = 'toast ' + kind;
+  el.textContent = message;
+  stack.appendChild(el);
+  setTimeout(() => {
+    el.style.animation = 'toast-out 0.25s ease-in forwards';
+    setTimeout(() => el.remove(), 250);
+  }, 3200);
+}
+function fmt(cents) { return '$' + (cents / 100).toFixed(2); }
+</script>
+</body>
+</html>

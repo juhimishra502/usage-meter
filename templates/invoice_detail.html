@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+{% block title %}Invoice — Meter{% endblock %}
+{% block nav %}
+  <nav><a href="/customers/{{ customer['id'] }}">← {{ customer['name'] }}</a></nav>
+{% endblock %}
+{% block content %}
+
+<div style="max-width:560px;margin:40px auto;padding:0 24px 80px;">
+  <div class="card" style="padding:32px;">
+    <div style="text-align:center;padding-bottom:16px;border-bottom:1px solid var(--border);margin-bottom:16px;">
+      <div style="font-size:28px;">🧾</div>
+      <h1 style="font-size:18px;margin:8px 0 4px;">Invoice — {{ invoice['billing_period'] }}</h1>
+      <span class="status-pill {{ invoice['payment_mode'] }}">
+        {{ 'Real Stripe invoice' if invoice['payment_mode'] == 'real_stripe_test' else 'Simulated invoice' }}
+      </span>
+      <p style="font-size:12px;color:var(--text-muted);margin:8px 0 0;">{{ invoice['stripe_invoice_id'] }}</p>
+    </div>
+
+    <table style="width:100%;font-size:13.5px;border-collapse:collapse;margin-bottom:16px;">
+      <tr><td style="padding:4px 0;color:var(--text-muted);">Billed to</td><td style="padding:4px 0;text-align:right;">{{ customer['name'] }}</td></tr>
+      <tr><td style="padding:4px 0;color:var(--text-muted);">Email</td><td style="padding:4px 0;text-align:right;">{{ customer['email'] or '—' }}</td></tr>
+      <tr><td style="padding:4px 0;color:var(--text-muted);">Period</td><td style="padding:4px 0;text-align:right;">{{ invoice['billing_period'] }}</td></tr>
+    </table>
+
+    <div style="border-top:1px solid var(--border);padding-top:12px;">
+      {% for item in line_items %}
+      <div style="display:flex;justify-content:space-between;padding:6px 0;font-size:13.5px;">
+        <span>{{ item.product_name }} — {{ item.quantity }} {{ item.unit_label }}</span>
+        <span>${{ "%.2f"|format(item.amount_cents/100) }}</span>
+      </div>
+      {% endfor %}
+      <div style="display:flex;justify-content:space-between;padding:10px 0 0;margin-top:6px;border-top:1px solid var(--border);font-weight:700;font-size:15px;">
+        <span>Total</span><span>${{ "%.2f"|format(invoice['total_cents']/100) }}</span>
+      </div>
+    </div>
+
+    {% if invoice['hosted_invoice_url'] %}
+    <div style="margin-top:20px;text-align:center;">
+      <a href="{{ invoice['hosted_invoice_url'] }}" target="_blank" style="display:inline-block;">
+        <button type="button">View real Stripe invoice →</button>
+      </a>
+    </div>
+    {% endif %}
+  </div>
+</div>
+
+{% endblock %}

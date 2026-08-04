@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% block nav %}
+  <nav style="display:flex;gap:18px;">
+    <a href="#" onclick="openDrawer('product-drawer'); return false;" style="color:white;font-weight:600;">+ Metered product</a>
+    <a href="#" onclick="openDrawer('customer-drawer'); return false;" style="color:white;font-weight:600;">+ Customer</a>
+  </nav>
+{% endblock %}
+{% block content %}
+
+<style>
+  .hero {
+    background: linear-gradient(135deg, var(--navy) 0%, #1e3a6e 55%, var(--blurple-dark) 100%);
+    padding: 70px 32px 90px; position: relative; overflow: hidden;
+  }
+  .hero::before {
+    content: ""; position: absolute; width: 420px; height: 420px; border-radius: 50%;
+    background: rgba(99,91,255,0.25); top: -180px; right: -100px;
+  }
+  .hero-inner { max-width: 700px; margin: 0 auto; position: relative; z-index: 1; text-align: center; }
+  .hero .badge {
+    display: inline-block; font-size: 11.5px; color: rgba(255,255,255,0.85);
+    border: 1px solid rgba(255,255,255,0.3); border-radius: 20px; padding: 4px 14px; margin-bottom: 18px;
+  }
+  .hero h1 { color: white; font-size: 32px; margin: 0 0 14px; letter-spacing: -0.5px; }
+  .hero p { color: rgba(255,255,255,0.82); font-size: 15px; line-height: 1.6; margin: 0 auto 28px; max-width: 540px; }
+
+  .content-wrap { max-width: 900px; margin: -50px auto 0; padding: 0 24px 60px; position: relative; z-index: 2; }
+  .section-head { margin: 40px 0 18px; }
+  .section-head h2 { font-size: 16px; margin: 0 0 4px; }
+  .section-head p { font-size: 13px; color: var(--text-muted); margin: 0; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 14px; }
+  .item-card { padding: 18px; text-decoration: none; color: inherit; transition: transform 0.15s ease, box-shadow 0.15s ease; }
+  .item-card:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(10,37,64,0.08); }
+  .item-card h3 { font-size: 14.5px; margin: 0 0 4px; }
+  .item-card .meta { font-size: 12px; color: var(--text-muted); }
+
+  .empty-note { font-size: 13.5px; color: var(--text-muted); background: white; border: 1px dashed var(--border); border-radius: 12px; padding: 24px; text-align: center; }
+
+  #overlay {
+    position: fixed; inset: 0; background: rgba(10,37,64,0.35); z-index: 50;
+    opacity: 0; pointer-events: none; transition: opacity 0.2s ease;
+  }
+  #overlay.open { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100%; width: 380px; max-width: 90vw;
+    background: white; z-index: 60; padding: 28px; box-shadow: -8px 0 30px rgba(10,37,64,0.15);
+    transform: translateX(100%); transition: transform 0.25s cubic-bezier(0.4,0,0.2,1);
+    overflow-y: auto;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer h2 { font-size: 17px; margin: 0 0 6px; }
+  .drawer p.sub { font-size: 13px; color: var(--text-muted); margin: 0 0 22px; }
+  .drawer .close-btn { position: absolute; top: 24px; right: 24px; background: none; color: var(--text-muted); font-size: 20px; padding: 4px 8px; }
+  .drawer .close-btn:hover { background: #f0f2f5; }
+</style>
+
+<div class="hero">
+  <div class="hero-inner">
+    <span class="badge">📊 Usage-Based Billing</span>
+    <h1>Meter what they use.<br>Bill what it costs.</h1>
+    <p>Define a metered product, attach customers, and let usage accumulate through the period. Generate an invoice whenever — line items computed automatically, issued through Stripe's real invoicing API (or simulated if no key is configured).</p>
+  </div>
+</div>
+
+<div class="content-wrap">
+  <div class="section-head">
+    <h2>Metered products</h2>
+    <p>What you charge for, and how it's priced per unit.</p>
+  </div>
+  <div class="grid">
+    {% for p in products %}
+    <div class="item-card card">
+      <h3>{{ p['name'] }}</h3>
+      <div class="meta">${{ "%.4f"|format(p['price_per_unit_millicents']/1000/100) }} per {{ p['unit_size'] }} {{ p['unit_label'] }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% if not products %}
+  <div class="empty-note">No metered products yet — click "+ Metered product" above.</div>
+  {% endif %}
+
+  <div class="section-head">
+    <h2>Customers</h2>
+    <p>Click a customer to see their live usage and generate invoices.</p>
+  </div>
+  <div class="grid">
+    {% for c in customers %}
+    <a class="item-card card" href="/customers/{{ c['id'] }}">
+      <h3>{{ c['name'] }}</h3>
+      <div class="meta">{{ c['email'] or 'No email on file' }}</div>
+    </a>
+    {% endfor %}
+  </div>
+  {% if not customers %}
+  <div class="empty-note">No customers yet — click "+ Customer" above.</div>
+  {% endif %}
+</div>
+
+<div id="overlay" onclick="closeAllDrawers()"></div>
+
+<div class="drawer" id="product-drawer">
+  <button class="close-btn" onclick="closeAllDrawers()">&times;</button>
+  <h2>Add a metered product</h2>
+  <p class="sub">Priced per group of raw units — e.g. $0.002 per 1,000 tokens.</p>
+  <form id="product-form">
+    <label>Product name</label>
+    <input type="text" id="p-name" required placeholder="e.g. LLM completion tokens">
+    <label>Raw unit name</label>
+    <input type="text" id="p-unit" required placeholder="e.g. tokens">
+    <label>Billed per how many raw units</label>
+    <input type="number" id="p-unit-size" min="1" step="1" required placeholder="1000">
+    <label>Price per billing group (USD)</label>
+    <input type="number" id="p-price" step="0.0001" min="0.0001" required placeholder="0.0020">
+    <div style="margin-top:20px;"><button type="submit" id="p-submit">Add product</button></div>
+  </form>
+</div>
+
+<div class="drawer" id="customer-drawer">
+  <button class="close-btn" onclick="closeAllDrawers()">&times;</button>
+  <h2>Add a customer</h2>
+  <p class="sub">Whoever's usage you're metering and billing for.</p>
+  <form id="customer-form">
+    <label>Customer name</label>
+    <input type="text" id="c-name" required placeholder="e.g. Acme AI Inc.">
+    <label>Email (optional)</label>
+    <input type="text" id="c-email" placeholder="billing@acme.ai">
+    <div style="margin-top:20px;"><button type="submit" id="c-submit">Add customer</button></div>
+  </form>
+</div>
+
+<script>
+function openDrawer(id) {
+  document.getElementById(id).classList.add('open');
+  document.getElementById('overlay').classList.add('open');
+}
+function closeAllDrawers() {
+  document.querySelectorAll('.drawer').forEach(d => d.classList.remove('open'));
+  document.getElementById('overlay').classList.remove('open');
+}
+
+document.getElementById('product-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('p-submit');
+  btn.disabled = true; btn.textContent = 'Adding...';
+  try {
+    const res = await fetch('/api/products', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('p-name').value,
+        unit_label: document.getElementById('p-unit').value,
+        unit_size: document.getElementById('p-unit-size').value,
+        price_per_unit: document.getElementById('p-price').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.error, 'error'); btn.disabled = false; btn.textContent = 'Add product'; return; }
+    location.reload();
+  } catch (err) {
+    showToast('Network error', 'error'); btn.disabled = false; btn.textContent = 'Add product';
+  }
+});
+
+document.getElementById('customer-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('c-submit');
+  btn.disabled = true; btn.textContent = 'Adding...';
+  try {
+    const res = await fetch('/api/customers', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: document.getElementById('c-name').value,
+        email: document.getElementById('c-email').value
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.error, 'error'); btn.disabled = false; btn.textContent = 'Add customer'; return; }
+    window.location = '/customers/' + data.id;
+  } catch (err) {
+    showToast('Network error', 'error'); btn.disabled = false; btn.textContent = 'Add customer';
+  }
+});
+</script>
+
+{% endblock %}

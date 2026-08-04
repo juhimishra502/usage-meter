@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}{{ customer['name'] }} — Meter{% endblock %}
+{% block nav %}
+  <nav><a href="/">← All customers</a></nav>
+{% endblock %}
+{% block content %}
+
+<style>
+  .dash-wrap { max-width: 900px; margin: 0 auto; padding: 40px 24px 80px; }
+  .dash-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 28px; }
+  .dash-header h1 { font-size: 22px; margin: 0 0 4px; }
+  .dash-header p { font-size: 13.5px; color: var(--text-muted); margin: 0; }
+
+  .total-card { padding: 32px; margin-bottom: 24px; }
+  .total-card .top-row { display: flex; justify-content: space-between; align-items: flex-end; margin-bottom: 18px; }
+  .total-card .amount { font-size: 40px; font-weight: 700; transition: color 0.2s ease; }
+  .total-card .label { font-size: 12.5px; color: var(--text-muted); margin-top: 2px; }
+  .total-card .period { font-size: 13px; color: var(--text-muted); }
+
+  .stack-bar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; background: var(--bg); margin-bottom: 14px; }
+  .stack-seg { transition: width 0.4s ease; }
+
+  .breakdown-row { display: flex; justify-content: space-between; font-size: 13px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+  .breakdown-row:last-child { border-bottom: none; }
+  .breakdown-row .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 8px; }
+
+  .panels { display: grid; grid-template-columns: 1fr 1.2fr; gap: 18px; align-items: start; }
+  @media (max-width: 760px) { .panels { grid-template-columns: 1fr; } }
+  .panel { padding: 22px; }
+  .panel h2 { font-size: 14.5px; margin: 0 0 4px; }
+  .panel p.sub { font-size: 12.5px; color: var(--text-muted); margin: 0 0 16px; }
+
+  .feed { display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+  .feed-item { border-left: 3px solid var(--blurple); background: #fafbfc; border-radius: 6px; padding: 10px 12px; font-size: 13px; }
+  .feed-item .top-row { display: flex; justify-content: space-between; }
+  .feed-item .desc { font-weight: 600; }
+  .feed-item .meta { font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+  @keyframes slide-in { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: translateY(0); } }
+  .feed-item.new { animation: slide-in 0.3s ease-out; }
+
+  .invoice-row { display: flex; justify-content: space-between; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--border); font-size: 13.5px; }
+  .invoice-row:last-child { border-bottom: none; }
+  .invoice-row a { color: var(--blurple); text-decoration: none; font-weight: 600; }
+
+  .generate-row { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--border); }
+</style>
+
+{% set colors = ['#635bff', '#0a7a2f', '#8a5a00', '#0369a1', '#a30000'] %}
+
+<div class="dash-wrap">
+  <div class="dash-header">
+    <div>
+      <h1>{{ customer['name'] }}</h1>
+      <p>{{ customer['email'] or 'No email on file' }}</p>
+    </div>
+  </div>
+
+  <div class="total-card card">
+    <div class="top-row">
+      <div>
+        <div class="amount" id="total-amount">{{ "%.2f"|format(total_cents/100) }}</div>
+        <div class="label">unbilled usage this period</div>
+      </div>
+      <div class="period">Period {{ period }}</div>
+    </div>
+    <div class="stack-bar" id="stack-bar">
+      {% for item in line_items %}
+      {% set pct = (item.amount_cents / total_cents * 100) if total_cents else 0 %}
+      <div class="stack-seg" style="width:{{ pct }}%; background:{{ colors[loop.index0 % colors|length] }};"></div>
+      {% endfor %}
+    </div>
+    <div id="breakdown">
+      {% for item in line_items %}
+      <div class="breakdown-row">
+        <span><span class="dot" style="background:{{ colors[loop.index0 % colors|length] }};"></span>{{ item.product_name }} — {{ item.quantity }} {{ item.unit_label }}</span>
+        <span>${{ "%.2f"|format(item.amount_cents/100) }}</span>
+      </div>
+      {% else %}
+      <p style="font-size:13px;color:var(--text-muted);margin:0;">No usage logged yet this period.</p>
+      {% endfor %}
+    </div>
+    <div class="generate-row">
+      <button id="invoice-btn" onclick="generateInvoice()" {{ 'disabled' if not line_items else '' }}>Generate invoice for this period</button>
+    </div>
+  </div>
+
+  <div class="panels">
+    <div class="panel card">
+      <h2>Log a usage event</h2>
+      <p class="sub">Simulate an AI app reporting consumption for this customer.</p>
+      <form id="usage-form">
+        <label>Product</label>
+        <select id="u-product" required>
+          {% for p in products %}
+          <option value="{{ p['id'] }}">{{ p['name'] }} (${{ "%.4f"|format(p['price_per_unit_millicents']/1000/100) }} per {{ p['unit_size'] }} {{ p['unit_label'] }})</option>
+          {% endfor %}
+        </select>
+        <label>Quantity ({{ 'units' }})</label>
+        <input type="number" id="u-quantity" min="1" step="1" required placeholder="e.g. 5000">
+        <label>Description (optional)</label>
+        <input type="text" id="u-desc" placeholder="e.g. Chat completion request #442">
+        <div style="margin-top:18px;">
+          <button type="submit" id="u-submit" {{ 'disabled' if not products else '' }}>Log usage</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="panel card">
+      <h2>Recent usage this period</h2>
+      <p class="sub">Every ingested event, live.</p>
+      <div class="feed" id="feed">
+        {% for e in events %}
+        <div class="feed-item">
+          <div class="top-row">
+            <span class="desc">{{ e['description'] or e['product_name'] }}</span>
+            <span>{{ e['quantity'] }} {{ e['unit_label'] }}</span>
+          </div>
+          <div class="meta">{{ e['product_name'] }} · {{ e['created_at'][:19] }}</div>
+        </div>
+        {% else %}
+        <p style="font-size:13px;color:var(--text-muted);">No usage yet.</p>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+
+  <div class="section-head" style="margin-top:32px;">
+    <h2 style="font-size:15px;">Invoices</h2>
+  </div>
+  <div class="card" style="padding:18px 22px;">
+    {% for inv in invoices %}
+    <div class="invoice-row">
+      <span>{{ inv['billing_period'] }} — ${{ "%.2f"|format(inv['total_cents']/100) }}</span>
+      <span>
+        <span class="status-pill {{ inv['payment_mode'] }}">{{ 'real stripe invoice' if inv['payment_mode']=='real_stripe_test' else 'simulated' }}</span>
+        <a href="/invoices/{{ inv['id'] }}">View →</a>
+      </span>
+    </div>
+    {% else %}
+    <p style="font-size:13px;color:var(--text-muted);margin:0;">No invoices generated yet.</p>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+const CUSTOMER_ID = {{ customer['id'] }};
+const COLORS = {{ colors|tojson }};
+
+function renderBreakdown(lineItems, totalCents) {
+  const bar = document.getElementById('stack-bar');
+  const breakdown = document.getElementById('breakdown');
+  bar.innerHTML = '';
+  breakdown.innerHTML = '';
+  lineItems.forEach((item, i) => {
+    const pct = totalCents ? (item.amount_cents / totalCents * 100) : 0;
+    const color = COLORS[i % COLORS.length];
+    const seg = document.createElement('div');
+    seg.className = 'stack-seg';
+    seg.style.width = pct + '%';
+    seg.style.background = color;
+    bar.appendChild(seg);
+
+    const row = document.createElement('div');
+    row.className = 'breakdown-row';
+    row.innerHTML = `<span><span class="dot" style="background:${color};"></span>${item.product_name} — ${item.quantity} ${item.unit_label}</span><span>${fmt(item.amount_cents)}</span>`;
+    breakdown.appendChild(row);
+  });
+  document.getElementById('total-amount').textContent = (totalCents / 100).toFixed(2);
+  document.getElementById('invoice-btn').disabled = lineItems.length === 0;
+}
+
+function addFeedItem(event) {
+  const feed = document.getElementById('feed');
+  const emptyNote = feed.querySelector('p');
+  if (emptyNote) emptyNote.remove();
+  const div = document.createElement('div');
+  div.className = 'feed-item new';
+  div.innerHTML = `
+    <div class="top-row"><span class="desc">${event.description || event.product_name}</span><span>${event.quantity} ${event.unit_label}</span></div>
+    <div class="meta">${event.product_name} · ${event.created_at.slice(0, 19)}</div>
+  `;
+  feed.insertBefore(div, feed.firstChild);
+}
+
+document.getElementById('usage-form').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const btn = document.getElementById('u-submit');
+  btn.disabled = true; btn.textContent = 'Logging...';
+
+  const product_id = parseInt(document.getElementById('u-product').value);
+  const quantity = parseInt(document.getElementById('u-quantity').value || '0');
+  const description = document.getElementById('u-desc').value;
+
+  try {
+    const res = await fetch(`/api/customers/${CUSTOMER_ID}/usage`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ product_id, quantity, description })
+    });
+    const data = await res.json();
+    if (!res.ok) { showToast(data.error, 'error'); return; }
+
+    addFeedItem(data.event);
+    renderBreakdown(data.line_items, data.total_cents);
+    showToast('Usage logged — ' + fmt(data.event.amount_cents) + ' for ' + data.event.product_name, 'success');
+
+    document.getElementById('u-quantity').value = '';
+    document.getElementById('u-desc').value = '';
+  } catch (err) {
+    showToast('Network error', 'error');
+  } finally {
+    btn.disabled = false; btn.textContent = 'Log usage';
+  }
+});
+
+async function generateInvoice() {
+  const btn = document.getElementById('invoice-btn');
+  btn.disabled = true; btn.textContent = 'Generating...';
+  try {
+    const res = await fetch(`/api/customers/${CUSTOMER_ID}/generate-invoice`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) {
+      showToast(data.error, 'error');
+      btn.disabled = false; btn.textContent = 'Generate invoice for this period';
+      return;
+    }
+    window.location = '/invoices/' + data.invoice_id;
+  } catch (err) {
+    showToast('Network error', 'error');
+    btn.disabled = false; btn.textContent = 'Generate invoice for this period';
+  }
+}
+</script>
+
+{% endblock %}
